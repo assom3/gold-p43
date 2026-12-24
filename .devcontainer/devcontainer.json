@@ -1,0 +1,48 @@
+{
+  "name": "Gold POS (Node 24 + SQLite)",
+  "remoteUser": "node",
+  "hostRequirements": {
+    "cpus": 2,
+    "memory": "4gb"
+  },
+  "updateContentCommand": "npm ci",
+  "postCreateCommand": "bash tools/codespaces-setup.sh",
+  "forwardPorts": [
+    5173,
+    4000
+  ],
+  "portsAttributes": {
+    "5173": {
+      "label": "Gold POS — الواجهة",
+      "onAutoForward": "openBrowserOnce"
+    },
+    "4000": {
+      "label": "Gold API",
+      "onAutoForward": "silent"
+    },
+    "5555": {
+      "label": "Prisma Studio",
+      "onAutoForward": "notify"
+    }
+  },
+  "otherPortsAttributes": {
+    "onAutoForward": "ignore"
+  },
+  "customizations": {
+    "codespaces": {
+      "openFiles": [
+        "docs/CODESPACES.md"
+      ]
+    },
+    "vscode": {
+      "extensions": [
+        "Prisma.prisma",
+        "bradlc.vscode-tailwindcss"
+      ],
+      "settings": {
+        "files.eol": "\n"
+      }
+    }
+  },
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-24-bookworm"
+}

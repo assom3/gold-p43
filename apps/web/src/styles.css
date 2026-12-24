@@ -1,0 +1,302 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+:root {
+  --bg: #f7f4ec;
+  --surface: #ffffff;
+  --surface-2: #f1ede1;
+  --surface-3: #e9e2d1;
+  --border: #e4ddcb;
+  --border-strong: #d3c8ad;
+  --text: #191a1f;
+  --muted: #6b707a;
+  --gold: #a8811f;
+  --gold-hover: #916d16;
+  --gold-soft: #f4e8c5;
+  --gold-glow: rgba(168, 129, 31, 0.18);
+  --success: #2b7455;
+  --success-soft: #e2f2e9;
+  --danger: #ae3f26;
+  --danger-soft: #fbe8e3;
+  --warning: #9d6d13;
+  --warning-soft: #fcefd6;
+  --info: #2f5f8a;
+  --info-soft: #e6eff7;
+  --shadow-s: none;
+  --shadow-m: 0 4px 16px -4px rgba(25, 26, 31, 0.12);
+  --shadow-l: 0 18px 45px -18px rgba(25, 26, 31, 0.28);
+}
+
+[data-theme='dark'] {
+  --bg: #0d0e11;
+  --surface: #15171c;
+  --surface-2: #1b1e25;
+  --surface-3: #232733;
+  --border: #272b35;
+  --border-strong: #343a48;
+  --text: #f2efe6;
+  --muted: #9aa1ae;
+  --gold: #d8b44e;
+  --gold-hover: #e8ca6d;
+  --gold-soft: #352a0e;
+  --gold-glow: rgba(216, 180, 78, 0.22);
+  --success: #56b189;
+  --success-soft: #12271e;
+  --danger: #dc7861;
+  --danger-soft: #2b1613;
+  --warning: #dcab55;
+  --warning-soft: #2b2110;
+  --info: #86aed8;
+  --info-soft: #14202c;
+  --shadow-s: none;
+  --shadow-m: 0 6px 20px -6px rgba(0, 0, 0, 0.6);
+  --shadow-l: 0 22px 50px -20px rgba(0, 0, 0, 0.8);
+}
+
+@theme inline {
+  --radius-xl: .5rem;
+  --radius-2xl: .65rem;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface2: var(--surface-2);
+  --color-surface3: var(--surface-3);
+  --color-border: var(--border);
+  --color-borderstrong: var(--border-strong);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-gold: var(--gold);
+  --color-goldhover: var(--gold-hover);
+  --color-goldsoft: var(--gold-soft);
+  --color-success: var(--success);
+  --color-successsoft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-dangersoft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warningsoft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-infosoft: var(--info-soft);
+
+  --font-sans: 'IBM Plex Sans Arabic', 'Segoe UI', system-ui, sans-serif;
+  --shadow-card: var(--shadow-s);
+  --shadow-float: var(--shadow-m);
+  --shadow-pop: var(--shadow-l);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Sans Arabic', 'Segoe UI', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    min-height: 100vh;
+  }
+
+  ::selection {
+    background: var(--gold-soft);
+    color: var(--text);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
+
+  input[type='number']::-webkit-outer-spin-button,
+  input[type='number']::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type='number'] {
+    -moz-appearance: textfield;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--muted);
+    background-clip: content-box;
+  }
+}
+
+@layer components {
+  summary {
+    cursor: pointer;
+    font-size: .9rem;
+    font-weight: 600;
+  }
+
+  summary::marker {
+    color: var(--gold);
+  }
+}
+
+@layer utilities {
+  /* أرقام لاتينية بترتيب صحيح داخل نص عربي */
+  .ltr-nums {
+    direction: ltr;
+    unicode-bidi: isolate;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .card {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: .55rem;
+    box-shadow: var(--shadow-s);
+  }
+
+  .scroll-thin {
+    scrollbar-width: thin;
+  }
+
+  .animate-in {
+    animation: fade-up 0.28s ease-out both;
+  }
+
+  .skeleton {
+    background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 37%, var(--surface-2) 63%);
+    background-size: 400% 100%;
+    animation: shimmer 1.4s ease infinite;
+    border-radius: 0.5rem;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media print {
+  body::before {
+    display: none;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-area {
+    display: block !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+  body {
+    background: #fff;
+    color: #000;
+  }
+}
+
+:root {
+  color-scheme: light;
+}
+[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* التاريخ والوقت: متصفحات الهاتف (iOS/Android) تعطيها عرضاً داخلياً وتخرجها من الإطار */
+input[type='date'],
+input[type='time'],
+input[type='datetime-local'],
+input[type='month'] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  text-align: start;
+  line-height: 1.5;
+  background-clip: padding-box;
+}
+input[type='date']::-webkit-date-and-time-value,
+input[type='time']::-webkit-date-and-time-value,
+input[type='datetime-local']::-webkit-date-and-time-value,
+input[type='month']::-webkit-date-and-time-value {
+  text-align: start;
+  min-height: 1.5em;
+  margin: 0;
+}
+input[type='date']::-webkit-datetime-edit,
+input[type='time']::-webkit-datetime-edit {
+  padding: 0;
+}
+input[type='date']::-webkit-calendar-picker-indicator,
+input[type='time']::-webkit-calendar-picker-indicator {
+  opacity: 0.65;
+  cursor: pointer;
+  margin: 0;
+}
+input[type='date']:hover::-webkit-calendar-picker-indicator {
+  opacity: 1;
+}
+
+/* iOS يكبّر الصفحة عند التركيز على حقل خطه أقل من 16px، فنثبّته على الهاتف */
+@media (max-width: 639px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* منع أي تمرير أفقي للصفحة على الهاتف */
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+/* عناصر الشبكة لا تتمدد فوق عرض الحاوية بسبب جدول/نص طويل بداخلها */
+.grid > * {
+  min-width: 0;
+}
+
+/* شرائط أفقية قابلة للتمرير (التبويبات): بلا شريط تمرير ظاهر */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

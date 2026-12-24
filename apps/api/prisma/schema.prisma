@@ -1,0 +1,532 @@
+// Prisma schema — P43 نظام تسعير ومخزون الذهب
+// المرجع: وثيقة تعريف النظام v0.6 — القسم 11 (نموذج البيانات المبدئي)
+// SQLite — القيم العشرية نصوص دقيقة. الحسابات تستخدم Decimal.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER // المالك
+  SELLER // البائع
+}
+
+enum ItemType {
+  PIECE // قطعة
+  SET // طقم
+}
+
+enum ItemStatus {
+  AVAILABLE // موجود
+  SOLD // مباع
+}
+
+enum PurchaseStatus {
+  NEW // جديد
+  USED // مستعمل
+  SCRAP // كسر
+}
+
+enum PriceType {
+  OUNCE // سعر الأونصة
+  FX // سعر الصرف
+}
+
+enum PriceSource {
+  MANUAL
+  API
+}
+
+enum SaleStatus {
+  COMPLETED
+  CANCELLED
+}
+
+enum StocktakeType {
+  QUARTERLY // ربع سنوي
+  SEMIANNUAL // نصف سنوي
+  ANNUAL // سنوي
+}
+
+enum StocktakeStatus {
+  OPEN
+  CLOSED
+}
+
+enum ComponentKind {
+  RING // خاتم
+  BRACELET // أسورة
+  NECKLACE // سلسلة
+  EARRING // حلق
+  ANKLET // خلخال
+  CHAIN // حديدة
+  PENDANT // تعليقة
+  OTHER // أخرى
+}
+
+enum LookupKind {
+  CATEGORY // التصنيفات
+  SUPPLIER // الموردون
+  MANUFACTURER // المصانع / العلامات
+  COUNTRY // بلدان الصنع
+  PAYMENT_METHOD // طرق الدفع
+  KARAT // العيارات
+}
+
+// D-08: أساس وزن الاحتساب
+enum WeightBasis {
+  NET_GOLD // وزن الذهب الصافي (خصم الحجر والفصوص)
+  TOTAL // بدون خصم (الإجمالي)
+  MINUS_STONE // خصم الحجر فقط
+  MINUS_INLAYS // خصم الفصوص فقط
+}
+
+// D-11: طريقة الربح
+enum ProfitMode {
+  PERCENT // نسبة
+  FIXED // مبلغ ثابت
+  MANUAL // سعر نهائي يدوي
+}
+
+// D-11: أساس الربح الثابت (لكل غرام أو لكل قطعة)
+enum FixedBasis {
+  GRAM // لكل غرام من وزن أساس الاحتساب
+  PIECE // لكل قطعة / مكوّن، والطقم يُحصى كل مكوّناته
+}
+
+// D-04: نمط كود الصنف
+enum CodeMode {
+  AUTO
+  MANUAL
+}
+
+// طريقة سعر الصرف المستعملة في البيع
+enum SaleFxMode {
+  CASH // نقدي
+  CHEQUE // صك مصدق
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  name         String
+  username     String   @unique
+  passwordHash String
+  role         Role
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions         Session[]
+  priceUpdates     PriceUpdate[]
+  sales            Sale[]        @relation("SaleSeller")
+  cancellations    Sale[]        @relation("SaleCancelledBy")
+  stocktakesOpened Stocktake[]   @relation("StocktakeOpenedBy")
+  stocktakesClosed Stocktake[]   @relation("StocktakeClosedBy")
+  auditLogs        AuditLog[]
+  backupRuns       BackupRun[]
+
+  @@index([role, active])
+}
+
+model Session {
+  id         String   @id // sha256(token)
+  userId     Int
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+  ip         String?
+  userAgent  String?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Item {
+  id    Int      @id @default(autoincrement())
+  type  ItemType
+  code  String   @unique
+  name  String
+  karat Int
+
+  // التصنيف والمقاس
+  categoryId Int?
+  category   Lookup? @relation("ItemCategory", fields: [categoryId], references: [id], onDelete: SetNull)
+  size       String?
+
+  // الأوزان (D-07)
+  totalWeight   String // Decimal(10, 3)
+  stoneWeight   String  @default("0") // Decimal(10, 3)
+  stonePrice    String? // Decimal(12, 2) // D-09: سعر خاص للحجر أو لا شيء
+  inlaysWeight  String  @default("0") // Decimal(10, 3)
+  netGoldWeight String // Decimal(10, 3) // محسوب ومحفوظ للقراءة
+
+  // D-06: الكمية فقط للقطع المتطابقة
+  quantity Int @default(1)
+
+  // سعر الشراء مع سعر الصرف المستعمل وقت الشراء (D-05)
+  purchaseGramPrice String? // Decimal(14, 4) // سعر الغرام وقت الشراء بعملة الشراء
+  purchasePrice     String // Decimal(14, 2) // إجمالي القطعة بعملة الشراء (غرام × وزن الذهب الصافي)
+  purchaseCurrency  String  @default("USD")
+  purchaseFxRate    String // Decimal(14, 6)
+  purchaseCostDinar String // Decimal(14, 2) // سعر الشراء موحّد بالعملة المحلية
+
+  status         ItemStatus     @default(AVAILABLE)
+  purchaseStatus PurchaseStatus @default(NEW)
+
+  // تجاوز إعداد المحل لأساس الوزن لصنف معين (D-08)
+  weightBasis WeightBasis?
+
+  supplierId Int?
+  supplier   Lookup? @relation("ItemSupplier", fields: [supplierId], references: [id], onDelete: SetNull)
+  countryId  Int?
+  country    Lookup? @relation("ItemCountry", fields: [countryId], references: [id], onDelete: SetNull)
+
+  // المصنّع: علاقة بقائمة المصانع + نص مرآة للتوافق مع البيانات القديمة
+  manufacturerId     Int?
+  manufacturerLookup Lookup? @relation("ItemManufacturer", fields: [manufacturerId], references: [id], onDelete: SetNull)
+  manufacturer       String?
+  description        String?
+  notes              String?
+
+  addedAt   DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  components     SetComponent[]
+  saleItems      SaleItem[]
+  stocktakeLines StocktakeLine[]
+
+  @@index([type, status])
+  @@index([karat])
+  @@index([addedAt])
+}
+
+// مكونات الطقم (D-10)
+model SetComponent {
+  id        Int  @id @default(autoincrement())
+  setItemId Int
+  setItem   Item @relation(fields: [setItemId], references: [id], onDelete: Cascade)
+
+  kind          ComponentKind
+  name          String?
+  karat         Int
+  weight        String // Decimal(10, 3)
+  stoneWeight   String        @default("0") // Decimal(10, 3)
+  stonePrice    String? // Decimal(12, 2)
+  inlaysWeight  String        @default("0") // Decimal(10, 3)
+  netGoldWeight String // Decimal(10, 3)
+  notes         String?
+  sortOrder     Int           @default(0)
+
+  @@index([setItemId])
+}
+
+// سجل كل تحديث لسعر الأونصة أو سعر الصرف (D-12)
+model PriceUpdate {
+  id        Int         @id @default(autoincrement())
+  type      PriceType
+  value     String // Decimal(16, 6)
+  source    PriceSource @default(MANUAL)
+  userId    Int
+  user      User        @relation(fields: [userId], references: [id])
+  createdAt DateTime    @default(now())
+
+  @@index([type, createdAt])
+}
+
+model Sale {
+  id              Int     @id @default(autoincrement())
+  invoiceNo       String  @unique
+  // مفتاح عدم التكرار (idempotency) يولّده العميل لكل محاولة بيع
+  clientRequestId String? @unique
+  sellerId        Int
+  seller          User    @relation("SaleSeller", fields: [sellerId], references: [id])
+
+  paymentMethodId Int?
+  paymentMethod   Lookup? @relation("SalePaymentMethod", fields: [paymentMethodId], references: [id], onDelete: SetNull)
+
+  total  String // Decimal(14, 2) // D-30: السعر النهائي فقط
+  status SaleStatus @default(COMPLETED)
+
+  // سياسة الربح والتقريب المستعملة في هذه الفاتورة (اختيارية للفواتير القديمة)
+  profitMode   ProfitMode?
+  profitValue  String? // Decimal(10, 2)
+  fixedBasis   FixedBasis? // أساس الربح الثابت — اختياري للفواتير القديمة
+  roundingStep Int?
+
+  // سعر الصرف المستعمل في البيع — يختلف بين الكاش والصك المصدق
+  fxMode SaleFxMode?
+  fxRate String? // Decimal(14, 6)
+
+  // D-25: بيانات الزبون اختيارية
+  customerName  String?
+  customerPhone String?
+
+  // D-13 / BR-13: إلغاء البيع للمالك فقط
+  cancelReason  String?
+  cancelledAt   DateTime?
+  cancelledById Int?
+  cancelledBy   User?     @relation("SaleCancelledBy", fields: [cancelledById], references: [id])
+
+  createdAt DateTime   @default(now())
+  items     SaleItem[]
+
+  @@index([createdAt])
+  @@index([status])
+}
+
+model SaleItem {
+  id     Int  @id @default(autoincrement())
+  saleId Int
+  sale   Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  itemId Int
+  item   Item @relation(fields: [itemId], references: [id])
+
+  quantity      Int     @default(1)
+  unitPrice     String // Decimal(14, 2)
+  lineTotal     String // Decimal(14, 2)
+  // لقطة تكلفة الوحدة بالعملة المحلية لحظة البيع (null للفواتير الأقدم من 0.4.0)
+  unitCostDinar String? // Decimal(14, 2)
+
+  @@index([saleId])
+  @@index([itemId])
+}
+
+model Stocktake {
+  id     Int             @id @default(autoincrement())
+  type   StocktakeType
+  status StocktakeStatus @default(OPEN)
+
+  openedAt   DateTime @default(now())
+  openedById Int
+  openedBy   User     @relation("StocktakeOpenedBy", fields: [openedById], references: [id])
+
+  closedAt   DateTime?
+  closedById Int?
+  closedBy   User?     @relation("StocktakeClosedBy", fields: [closedById], references: [id])
+
+  notes String?
+  lines StocktakeLine[]
+
+  @@index([status])
+  @@index([openedAt])
+}
+
+model StocktakeLine {
+  id          Int       @id @default(autoincrement())
+  stocktakeId Int
+  stocktake   Stocktake @relation(fields: [stocktakeId], references: [id], onDelete: Cascade)
+
+  itemId   Int?
+  item     Item?  @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  itemCode String // لقطة وقت فتح الجرد
+
+  expectedWeight String // Decimal(10, 3)
+  countedWeight  String? // Decimal(10, 3)
+  weightDiff     String? // Decimal(10, 3)
+  valueAtOpen    String // Decimal(14, 2)
+  present        Boolean @default(true)
+
+  @@index([stocktakeId])
+}
+
+model Setting {
+  id Int @id @default(1)
+
+  shopName String @default("محل الذهب")
+  currency String @default("LYD")
+
+  // D-04
+  codeMode CodeMode @default(AUTO)
+
+  // D-08: خانتا إعداد المحل
+  deductStone  Boolean     @default(true)
+  deductInlays Boolean     @default(true)
+  weightBasis  WeightBasis @default(NET_GOLD)
+
+  // D-11
+  profitMode  ProfitMode @default(PERCENT)
+  profitValue String     @default("5") // Decimal(10, 2)
+  fixedBasis  FixedBasis @default(PIECE)
+
+  // D-12
+  fxSource PriceSource @default(MANUAL)
+
+  roundingStep    Int @default(0) // 0 / 5 / 10
+  priceStaleHours Int @default(2)
+
+  showCostToSeller  Boolean @default(false)
+  sellerCanAddItems Boolean @default(true)
+  defaultKarat      Int     @default(21)
+
+  updatedAt DateTime @updatedAt
+}
+
+model Lookup {
+  id        Int        @id @default(autoincrement())
+  kind      LookupKind
+  value     String
+  sortOrder Int        @default(0)
+  active    Boolean    @default(true)
+  createdAt DateTime   @default(now())
+
+  itemsAsCategory     Item[] @relation("ItemCategory")
+  itemsAsSupplier     Item[] @relation("ItemSupplier")
+  itemsAsManufacturer Item[] @relation("ItemManufacturer")
+  itemsAsCountry      Item[] @relation("ItemCountry")
+  salesAsPayment      Sale[] @relation("SalePaymentMethod")
+
+  @@unique([kind, value])
+  @@index([kind, active])
+}
+
+model AuditLog {
+  id     Int   @id @default(autoincrement())
+  userId Int?
+  user   User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  action   String
+  entity   String
+  entityId String?
+
+  oldValue Json?
+  newValue Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
+
+// عدادات توليد الأكواد وأرقام الفواتير (D-04)
+model Sequence {
+  name  String @id
+  value Int    @default(0)
+}
+
+enum BackupStatus {
+  RUNNING // قيد التنفيذ
+  OK // نجحت
+  FAILED // فشلت
+}
+
+enum BackupTrigger {
+  MANUAL // يدوية من لوحة التحكم
+  SCHEDULED // مجدولة تلقائياً
+}
+
+// إعدادات النسخ الاحتياطي التلقائي — صف واحد (id = 1)
+model BackupSetting {
+  id Int @id @default(1)
+
+  enabled        Boolean @default(true)
+  // الفاصل بالساعات بين نسختين: 6 / 12 / 24 / 48 / 168
+  intervalHours  Int     @default(24)
+  // وقت التشغيل اليومي (HH:MM بتوقيت الخادم) عند فاصل 24 ساعة فأكثر
+  timeOfDay      String  @default("02:00")
+  // عدد النسخ الناجحة المحتفظ بها؛ الأقدم تُحذف تلقائياً
+  retentionCount Int     @default(14)
+
+  updatedAt DateTime @updatedAt
+}
+
+// سجل كل محاولة نسخ احتياطي (ناجحة أو فاشلة)
+model BackupRun {
+  id         Int           @id @default(autoincrement())
+  trigger    BackupTrigger
+  status     BackupStatus  @default(RUNNING)
+  startedAt  DateTime      @default(now())
+  finishedAt DateTime?
+
+  fileName  String?
+  sizeBytes BigInt?
+  error     String?
+
+  userId Int?
+  user   User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([startedAt])
+  @@index([status])
+}
+
+enum FxMode {
+  AUTO // تلقائي من Fulus
+  MANUAL // يدوي — لا يُكتب فوقه تلقائياً
+}
+
+enum FxCategory {
+  CASH // سعر الكاش (السوق الموازي)
+  BANK // شهادة مصرف محدد (صك مصدق) — USD فقط
+  CHEQUE // سعر الصك المصدق المعتمد في الفواتير (مصرف مختار أو قيمة يدوية)
+}
+
+enum FxSource {
+  FULUS
+  MANUAL
+}
+
+/**
+ * حالة كل سعر: القيمة التلقائية الأخيرة الصالحة + الإدخال اليدوي + وضع التشغيل
+ */
+model FxRate {
+  id            Int        @id @default(autoincrement())
+  key           String     @unique // USD:CASH · EUR:CASH · USD:BANK:ncb · USD:CHEQUE
+  currency      String
+  category      FxCategory
+  bank          String? // slug المصرف (أو المصرف المختار لـCHEQUE)
+  bankNameEn    String?
+  bankNameAr    String?
+  mode          FxMode     @default(AUTO)
+  autoValue     String? // Decimal(16, 6)
+  autoSourceAt  DateTime? // وقت نشر السعر عند المصدر
+  autoFetchedAt DateTime? // وقت جلب التطبيق له
+  manualValue   String? // Decimal(16, 6)
+  manualAt      DateTime?
+  manualById    Int?
+  unavailable   String? // مثل PLAN إذا لم تشمله الباقة
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([category])
+}
+
+/**
+ * سجل كل سعر (تلقائي أو يدوي) — لا يُحذف ولا يُكتب فوقه
+ */
+model FxRateHistory {
+  id        Int       @id @default(autoincrement())
+  key       String
+  value     String // Decimal(16, 6)
+  source    FxSource
+  sourceAt  DateTime?
+  fetchedAt DateTime  @default(now())
+  userId    Int?
+
+  @@index([key, fetchedAt])
+}
+
+/**
+ * حالة المزامنة (صف واحد id=1): آخر محاولة/نجاح، الأخطاء، استهلاك الحد اليومي
+ */
+model FxSync {
+  id              Int       @id
+  lastAttemptAt   DateTime?
+  lastSuccessAt   DateTime?
+  lastError       String?
+  lastErrorKind   String?
+  failures        Int       @default(0)
+  nextAttemptAt   DateTime?
+  usageDay        String? // اليوم بتوقيت UTC+2
+  usageCount      Int       @default(0)
+  plan            String? // FREE | BASIC | PRO (مستنتَج من /currencies)
+  currencies      String?
+  eurBlockedDay   String?
+  banksBlockedDay String?
+  updatedAt       DateTime  @updatedAt
+}

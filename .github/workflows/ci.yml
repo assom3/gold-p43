@@ -1,0 +1,96 @@
+# CI — فحوص تلقائية عند كل push و pull request.
+# لا ينشر التطبيق ولا يعمل كخادم دائم: يبني ويختبر فقط ثم ينتهي.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Typecheck · pricing tests · build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Prisma generate
+        run: npm run db:generate
+        env:
+          DATABASE_URL: "file:./ci-test.sqlite"
+      - name: Pricing engine tests
+        run: npm test
+      - name: Typecheck (pricing · api · web)
+        run: npm run typecheck
+      - name: Build (api · web)
+        run: npm run build
+
+  api:
+    name: API integration · financial · stress · backup · restore (SQLite)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    needs: checks
+    env:
+      DATABASE_URL: "file:./ci-test.sqlite"
+      BACKUP_SCHEDULER: "off"
+      SESSION_SECRET: ci-only-session-secret-not-used-anywhere-else
+      NODE_ENV: development
+      PORT: 4000
+      GOLD_PRICE_PROVIDER: manual
+      BACKUP_DIR: ${{ github.workspace }}/backups
+      API_BASE_URL: http://127.0.0.1:4000/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Prepare schema + seed
+        run: |
+          npm run db:generate
+          npm run db:sync
+          npm run db:seed
+      - name: Build and start API
+        run: |
+          npm run build -w @gold/api
+          nohup npm run start -w @gold/api > api.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:4000/api/health && exit 0
+            sleep 1
+          done
+          cat api.log; exit 1
+      - name: Integration test
+        run: npm run test:integration
+      - name: Financial & concurrency test
+        run: npm run test:financial
+      - run: npm run test:decimal
+      - name: Stress test
+        run: npm run test:stress
+        env:
+          WORKERS: 8
+          REQUESTS_PER_WORKER: 25
+      - name: Backup test
+        run: npm run test:backup
+      - name: Restore round-trip test
+        run: npm run test:restore
+      - run: npm run test:db-recovery
+      - name: Clean QA rows
+        if: always()
+        run: npm run db:cleanup-qa
+      - name: API log
+        if: always()
+        run: cat api.log || true
