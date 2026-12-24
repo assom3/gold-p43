@@ -1,0 +1,40 @@
+{
+  "name": "@gold/api",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/index.ts",
+    "build": "tsup",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "prisma generate",
+    "db:push": "node ../../tools/db-sync.mjs",
+    "db:migrate": "node ../../tools/db-sync.mjs",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:cleanup-qa": "tsx prisma/cleanup-qa.ts",
+    "db:studio": "prisma studio",
+    "db:reset": "prisma migrate reset --skip-seed && tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@gold/pricing": "^0.4.0",
+    "@prisma/client": "^6.19.3",
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "helmet": "^8.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "^1.4.10",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.6",
+    "prisma": "^6.19.3",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.15"
+  }
+}

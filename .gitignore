@@ -1,0 +1,41 @@
+# ── Node ──
+node_modules/
+dist/
+*.tsbuildinfo
+
+# ── Environment ──
+.env
+.env.*
+!.env.example
+
+# ── Local data and downloads ──
+tools/mysql/
+tools/download/
+
+# ── Logs & temp ──
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+
+# ── Editors / OS ──
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ── Tests & builds ──
+coverage/
+.vite/
+
+# ── Local database backups ──
+backups/
+
+*.sqlite
+*.sqlite-*
+*.sqlite.partial
+
+*.db
+*.db-*
+*.db.partial
+!/demo.db
